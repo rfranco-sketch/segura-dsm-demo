@@ -1,0 +1,84 @@
+# 01 — DEPOIS: segredos entregues pelo Segura DSM em tempo de execução.
+# O GitHub guarda só a credencial OAuth 2.0 da aplicação A2A (secrets do repositório).
+# As credenciais do SQL Server vivem no Segura: auditadas, rotacionáveis, fora do Git.
+name: 01 - Depois (Segura DSM)
+
+on:
+  push:
+    branches: [main]
+    paths: ['scripts/**', '.github/workflows/01-*.yml']
+  workflow_dispatch:
+    inputs:
+      dsm_mode:
+        description: 'cli = DSM CLI (dsm runb) | api = API A2A | mock = ensaio sem Segura'
+        type: choice
+        options: [cli, api, mock]
+        default: cli
+      dsm_tool:
+        description: 'Valor do --tool do dsm runb'
+        type: choice
+        options: [linux, github]
+        default: linux
+      credential_id:
+        description: '[api] ID/identificador da credencial no cofre'
+        type: string
+        default: ''
+      db_server:
+        description: 'Opcional: servidor SQL (ex.: localhost ou .\SQLEXPRESS). Vazio = DB_HOST do Segura'
+        type: string
+        default: ''
+      verbose:
+        description: 'dsm runb --verbose'
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy-app-pedidos
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build e deploy no SQL Server
+    runs-on: [self-hosted, windows]
+    defaults:
+      run:
+        shell: powershell
+    env:
+      DSM_EXE: C:\segura\dsm-demo\bin\dsm.exe
+      DSM_MODE: ${{ inputs.dsm_mode || 'cli' }}
+      DSM_TOOL_NAME: ${{ inputs.dsm_tool || 'linux' }}
+      DSM_VERBOSE: ${{ inputs.verbose && 'true' || 'false' }}
+      DSM_APPLICATION: ${{ vars.DSM_APPLICATION }}
+      DSM_SYSTEM: ${{ vars.DSM_SYSTEM }}
+      DSM_ENVIRONMENT: ${{ vars.DSM_ENVIRONMENT }}
+      DSM_CREDENTIAL_ID: ${{ inputs.credential_id }}
+      DB_SERVER: ${{ inputs.db_server }}
+      DB_NAME: AppPedidos
+      JOB_NAME: ${{ github.workflow }}
+      BUILD_NUMBER: ${{ github.run_number }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: |
+          Write-Host "Compilando aplicação de exemplo (commit $env:GITHUB_SHA)..."
+          Start-Sleep 1
+
+      - name: Segredos via Segura DSM + Deploy
+        env:
+          SENHASEGURA_URL: ${{ secrets.SEGURA_URL }}
+          SENHASEGURA_CLIENT_ID: ${{ secrets.SEGURA_CLIENT_ID }}
+          SENHASEGURA_CLIENT_SECRET: ${{ secrets.SEGURA_CLIENT_SECRET }}
+        run: |
+          & .\scripts\dsm-run.ps1 -Run .\scripts\demo-deploy.ps1
+
+      - name: Resumo
+        if: success()
+        run: |
+          @"
+          ### Deploy concluído com Segura DSM
+          - Modo: ``$env:DSM_MODE``
+          - Aplicação/Sistema/Ambiente: ``$env:DSM_APPLICATION / $env:DSM_SYSTEM / $env:DSM_ENVIRONMENT``
+          - Nenhuma senha de banco no repositório, nos secrets do GitHub ou no log.
+          "@ | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8

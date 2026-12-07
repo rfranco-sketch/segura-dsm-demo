@@ -1,0 +1,33 @@
+# 00 — ANTES: o jeito "comum" (e errado).
+# A senha do banco está no arquivo do workflow: vai pro Git, aparece no log
+# e quebra o pipeline quando alguém troca a senha no SQL Server.
+name: 00 - Antes (segredo no código)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    name: Build e deploy no SQL Server
+    runs-on: [self-hosted, windows]
+    defaults:
+      run:
+        shell: powershell
+    env:
+      DB_HOST: localhost
+      DB_NAME: AppPedidos
+      DB_USER: demo_app
+      DB_PASSWORD: 'DemoDb#2026'   # <-- segredo hardcoded no repositório
+      JOB_NAME: ${{ github.workflow }}
+      BUILD_NUMBER: ${{ github.run_number }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: Write-Host "Compilando aplicação de exemplo..."
+
+      - name: Deploy
+        run: |
+          Write-Host "!!! Debug do desenvolvedor: conectando com a senha $env:DB_PASSWORD"
+          & .\scripts\demo-deploy.ps1
